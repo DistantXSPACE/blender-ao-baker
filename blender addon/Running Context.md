@@ -44,7 +44,7 @@ Was the gate between "v1 scope complete" and "v1 shippable." A 4k bake locked Bl
 
 *Curvature: ✓ DONE and in-Blender verified (Session 4, 2026-06-27).* Implemented as a new `EMIT`-based bake. The batch/progress/ESC orchestration was extracted from the AO operator into a shared base class (`AOBAKER_OT_bake_base`); AO and curvature now both subclass it and supply only their map-specific hooks (scene config, material wiring, bake pass type, label/suffix). Curvature drives each material's Material Output surface with an Emission node fed by a Geometry-node Pointiness output through a contrast ColorRamp, bakes `type='EMIT'`, and fully restores the original surface link on teardown. New "Bake Curvature" button sits under "Bake AO" in the N-panel. Curvature has its own UI settings section, including `curvature_contrast`, separate from AO-specific settings. Verified with the stubbed-bpy harness (AO regression after refactor, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, EMIT-vs-AO scene config) and real in-Blender output testing.
 
-*Thickness: next up.* A Light Path / inverted-normals setup baked the same `EMIT` way — reuses the shared base directly, just another subclass + material hook. Turns the addon from "AO baker" into "mask-baking suite", matching the original positioning.
+*Thickness: implemented in code; in-Blender verification still owed.* Added as another shared-base `EMIT` bake (`AOBAKER_OT_bake_thickness`). The material hook emits an inward Ambient Occlusion signal using the inverted surface normal, with a user-facing `thickness_distance` setting that auto-scales when left at 0. The "Bake Thickness" button now sits under AO and Curvature. Needs real Blender output testing before calling Path B fully closed.
 
 **Reasoning for A first:** shippability before scope. A polished one-map baker sells better than a janky three-map baker, and modal patterns learned here get reused for B. Claude and the prior checkpoints both recommended A first. **A is done and verified; B's curvature map and curvature UI/settings are now implemented and verified** so thickness is the next small increment.
 
@@ -169,9 +169,10 @@ Mitigations now standard: write code via **shell `cat >` heredoc / `sed`** (thes
 - `operators/bake_base.py` — shared modal operator base: `invoke`/`modal`/`execute`, timer-driven one-object-per-tick batch, status-bar progress, ESC-to-cancel, render/selection snapshot+restore, and the `_bake_one` template (UV resolve → validate → set bake UV → create image → `_setup_bake_material` hook → bake `BAKE_TYPE` → save → `_teardown_bake_material` hook). Not registered.
 - `operators/bake_ao.py` — thin AO subclass: `configure_for_ao_bake` + auto AO distance, `type='AO'`, AO material hooks.
 - `operators/bake_curvature.py` — thin curvature subclass: `configure_for_emit_bake`, `type='EMIT'`, curvature material hooks.
-- `core/material_setup.py` — AO target functions, curvature target functions (Pointiness→ColorRamp→Emission rewire + restore), and shared slot/target-node/teardown helpers.
+- `operators/bake_thickness.py` — thin thickness subclass: `configure_for_emit_bake`, `type='EMIT'`, thickness material hooks.
+- `core/material_setup.py` — AO target functions, curvature target functions (Pointiness→ColorRamp→Emission rewire + restore), thickness target functions (inward AO→Emission), and shared slot/target-node/teardown helpers.
 - `core/bake_engine.py` — adds `configure_for_emit_bake` alongside `configure_for_ao_bake`.
-- `ui/panels.py` — "Bake AO" and "Bake Curvature" buttons in the N-panel "Bake" tab, with separate Advanced sections for shared settings, AO settings, and curvature settings.
+- `ui/panels.py` — "Bake AO", "Bake Curvature", and "Bake Thickness" buttons in the N-panel "Bake" tab, with separate Advanced sections for shared settings, AO settings, curvature settings, and thickness settings.
 - Validation + skip/failure tracking preserved across both map types.
 - The original `ao_baker.zip` from session 1 is stale — the working folder is the source of truth.
 

@@ -8,6 +8,7 @@ import bpy
 
 _SAMPLE_PRESETS = {'512': 32, '1024': 64, '2048': 128, '4096': 256}
 _AO_DISTANCE_PRESETS = {'512': 0.5, '1024': 1.0, '2048': 2.0, '4096': 4.0}
+_THICKNESS_DISTANCE_PRESETS = {'512': 0.5, '1024': 1.0, '2048': 2.0, '4096': 4.0}
 
 
 def auto_samples_for_resolution(res: str) -> int:
@@ -17,6 +18,11 @@ def auto_samples_for_resolution(res: str) -> int:
 def auto_ao_distance_for_resolution(res: str) -> float:
     """Assumes ~1m-scale geometry. User can override in the panel."""
     return _AO_DISTANCE_PRESETS.get(res, 1.0)
+
+
+def auto_thickness_distance_for_resolution(res: str) -> float:
+    """Assumes ~1m-scale geometry. User can override in the panel."""
+    return _THICKNESS_DISTANCE_PRESETS.get(res, 1.0)
 
 
 # --- Image creation ----------------------------------------------------------

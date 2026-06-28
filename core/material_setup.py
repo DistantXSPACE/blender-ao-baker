@@ -30,7 +30,7 @@ def _new_state():
         'filled_empty_slots': [],       # indices of slots that were None
         'added_nodes': [],              # (material, node) pairs to remove
         'original_active_nodes': {},    # material_name -> previous active node name
-        'surface_links': {},            # material_name -> restore info (curvature only)
+        'surface_links': {},            # material_name -> restore info (EMIT maps)
     }
 
 
@@ -294,6 +294,120 @@ def teardown_curvature_target(obj, state):
 
         # If we created the output node, remove it again — there was nothing
         # connected originally, so there is nothing to restore.
+        if info.get('created_output'):
+            if output_node:
+                try:
+                    node_tree.nodes.remove(output_node)
+                except (ReferenceError, RuntimeError):
+                    pass
+            continue
+
+        if output_node is None or not info['from']:
+            continue
+        from_node = node_tree.nodes.get(info['from'][0])
+        if from_node is None:
+            continue
+        from_socket = from_node.outputs.get(info['from'][1])
+        if from_socket is None:
+            continue
+        node_tree.links.new(from_socket, _surface_input(output_node))
+
+    _restore_active_nodes(state)
+    _restore_material_slots(obj, state)
+
+
+# --- Thickness bake target (inward AO -> Emission, EMIT pass) ----------------
+
+_THICKNESS_DEFAULT_DISTANCE = 1.0
+
+
+def _as_positive_distance(distance):
+    if distance is None:
+        return _THICKNESS_DEFAULT_DISTANCE
+    return max(0.001, float(distance))
+
+
+def _set_socket_default(node, socket_name, value):
+    socket = node.inputs.get(socket_name)
+    if socket is not None:
+        socket.default_value = value
+
+
+def setup_thickness_target(obj, image, distance=None):
+    """Prepare obj so a type='EMIT' bake into `image` yields a thickness map.
+
+    Per material: record and replace the Material Output's Surface link with an
+    Emission shader driven by Ambient Occlusion sampled along the inverted
+    surface normal, then add the image-texture bake target. Restore with
+    teardown_thickness_target() - always pair in try/finally.
+    """
+    state = _new_state()
+    _ensure_material_slots(obj, state)
+    distance = _as_positive_distance(distance)
+
+    for mat in _unique_materials(obj):
+        node_tree = mat.node_tree
+        nodes = node_tree.nodes
+
+        output_node, created_output = _find_or_create_output(node_tree)
+        surface = _surface_input(output_node)
+
+        original_from = None
+        for link in node_tree.links:
+            if link.to_node == output_node and link.to_socket == surface:
+                original_from = (link.from_node.name, link.from_socket.name)
+                break
+
+        state['surface_links'][mat.name] = {
+            'output_node': output_node.name,
+            'from': original_from,
+            'created_output': created_output,
+        }
+
+        geo = nodes.new(type='ShaderNodeNewGeometry')
+        geo.location = (-950, -100)
+        invert = nodes.new(type='ShaderNodeVectorMath')
+        invert.location = (-750, -100)
+        invert.operation = 'SCALE'
+        _set_socket_default(invert, "Scale", -1.0)
+
+        ao = nodes.new(type='ShaderNodeAmbientOcclusion')
+        ao.location = (-550, -100)
+        _set_socket_default(ao, "Distance", distance)
+        if hasattr(ao, "only_local"):
+            ao.only_local = True
+
+        emit = nodes.new(type='ShaderNodeEmission')
+        emit.location = (-300, -100)
+
+        for n in (geo, invert, ao, emit):
+            n[TEMP_NODE_TAG] = True
+            state['added_nodes'].append((mat, n))
+
+        node_tree.links.new(geo.outputs["Normal"], invert.inputs["Vector"])
+        node_tree.links.new(invert.outputs["Vector"], ao.inputs["Normal"])
+        node_tree.links.new(ao.outputs["AO"], emit.inputs["Color"])
+        node_tree.links.new(emit.outputs["Emission"], surface)
+
+        _add_target_node(mat, image, state)
+
+    return state
+
+
+def teardown_thickness_target(obj, state):
+    """Undo setup_thickness_target(). Safe to call after partial failure."""
+    if state is None:
+        return
+
+    _remove_added_nodes(state)
+
+    for mat_name, info in state.get('surface_links', {}).items():
+        mat = bpy.data.materials.get(mat_name)
+        if not mat or not mat.use_nodes:
+            continue
+        node_tree = mat.node_tree
+        output_node = node_tree.nodes.get(info['output_node'])
+
         if info.get('created_output'):
             if output_node:
                 try:

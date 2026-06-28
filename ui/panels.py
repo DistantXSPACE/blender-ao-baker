@@ -38,11 +38,17 @@ class AOBAKER_PT_main(Panel):
         col.label(text="Curvature", icon='MESH_ICOSPHERE')
         col.prop(settings, "curvature_contrast")
 
+        # Thickness only.
+        col = box.column(align=True)
+        col.label(text="Thickness", icon='MOD_SOLIDIFY')
+        col.prop(settings, "thickness_distance")
+
         layout.separator()
         col = layout.column(align=True)
         col.scale_y = 1.5
         col.operator("aobaker.bake_ao", text="Bake AO", icon='RENDER_STILL')
         col.operator("aobaker.bake_curvature", text="Bake Curvature", icon='MESH_ICOSPHERE')
+        col.operator("aobaker.bake_thickness", text="Bake Thickness", icon='MOD_SOLIDIFY')
 
 
 def register():

@@ -79,6 +79,17 @@ class AOBakerSettings(PropertyGroup):
         subtype='FACTOR',
     )
 
+    thickness_distance: FloatProperty(
+        name="Thickness Distance",
+        description=(
+            "Maximum inward ray distance for thickness sampling, in Blender units. "
+            "Set to 0 to auto-scale with resolution"
+        ),
+        default=0.0,
+        min=0.0,
+        soft_max=10.0,
+    )
+
 
 def register():
     bpy.utils.register_class(AOBakerSettings)
