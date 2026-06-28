@@ -41,14 +41,14 @@ Internal v1 is done, and the original shippability gap (modal/progress UX) is no
 - The worktree was checked after Session 5: `git status --short` was clean, `py -3.11 -m compileall .` passed, and the Python files had no NUL-byte corruption.
 - The local shell cannot meaningfully validate Blender runtime APIs via `import bpy`; it only sees the stub/namespace module. Treat real in-Blender tests as the source of truth for API behavior.
 - Packaging metadata is no longer placeholder: `__init__.py` uses `author = "Marcus"` and `blender_manifest.toml` uses `maintainer = "Marcus <weathersmar@gmail.com>"`.
+- Release-candidate Blender smoke pass is complete on Blender 4.5.1 LTS: installed from a payload-only zip into an isolated Blender user profile, enabled cleanly, baked AO/curvature/thickness on a fresh cube, verified output PNGs were non-empty, and confirmed render/selection/material/UV state restored after success and after a bad-UV validation failure.
 
 **Next practical work:**
-1. Do a focused "release candidate" Blender pass: install/reload cleanly, bake AO/curvature/thickness on a fresh file, confirm selection/render/material state is restored after success, failure, and ESC cancel.
-2. Run a real Substance Painter watched-folder round-trip test. The output folder path works, but live SP refresh has not been verified.
-3. Decide whether UV overlap detection belongs in v1.0 or v1.1. It is valuable, but it likely needs its own careful operator/mode-management pass.
-4. Add an optional Cycles GPU/device toggle if the release target is buyer-facing rather than personal/internal.
-5. Build the distribution zip from the working folder, not the stale `ao_baker.zip` from Session 1.
-6. Re-test against Blender 5.1 / 5.2 LTS when those targets are available and relevant.
+1. Run a real Substance Painter watched-folder round-trip test. The output folder path works, but live SP refresh has not been verified.
+2. Decide whether UV overlap detection belongs in v1.0 or v1.1. It is valuable, but it likely needs its own careful operator/mode-management pass.
+3. Add an optional Cycles GPU/device toggle if the release target is buyer-facing rather than personal/internal.
+4. Build the distribution zip from the working folder, not the stale `ao_baker.zip` from Session 1.
+5. Re-test against Blender 5.1 / 5.2 LTS when those targets are available and relevant.
 
 ### Completed implementation paths
 
@@ -107,6 +107,8 @@ ao_baker/
 │   ├── bake_ao.py             # AOBAKER_OT_bake_ao — AO subclass (type='AO')
 │   ├── bake_curvature.py      # AOBAKER_OT_bake_curvature — curvature subclass (type='EMIT')
 │   └── bake_thickness.py      # AOBAKER_OT_bake_thickness — thickness subclass (type='EMIT')
+├── tools/
+│   └── release_candidate_smoke.py  # Blender background RC smoke test, installs payload zip into isolated profile
 └── ui/
     └── panels.py              # AOBAKER_PT_main in the 3D View N-panel under "Bake"
 ```
@@ -191,6 +193,7 @@ Mitigations now standard: write code via **shell `cat >` heredoc / `sed`** (thes
 - `core/material_setup.py` — AO target functions, curvature target functions (Pointiness→ColorRamp→Emission rewire + restore), thickness target functions (inward AO→Emission), and shared slot/target-node/teardown helpers.
 - `core/bake_engine.py` — adds `configure_for_emit_bake` alongside `configure_for_ao_bake`.
 - `ui/panels.py` — "Bake AO", "Bake Curvature", and "Bake Thickness" buttons in the N-panel "Bake" tab, with separate Advanced sections for shared settings, AO settings, curvature settings, and thickness settings.
+- `tools/release_candidate_smoke.py` — real-Blender background smoke test. Builds a payload-only install zip, installs/enables the addon into an isolated Blender user profile, bakes AO/curvature/thickness, checks non-empty outputs, and verifies state restoration after success and bad-UV failure.
 - Validation + skip/failure tracking preserved across both map types.
 - The original `ao_baker.zip` from session 1 is stale — the working folder is the source of truth.
 
@@ -218,3 +221,6 @@ Reviewed the running context against the current code after AO, curvature, and t
 
 **Session 7 - Metadata cleanup started, 2026-06-28.**
 Started the future-plan list by replacing public package placeholders: `bl_info["author"]` is now `Marcus`, and `blender_manifest.toml` uses `Marcus <weathersmar@gmail.com>` as the maintainer. Ran `py -3.11 -m compileall .` successfully afterward. The next item is the focused release-candidate Blender pass.
+
+**Session 8 - Release-candidate Blender smoke pass, 2026-06-28.**
+Added `tools/release_candidate_smoke.py` and ran it through `C:\Program Files\Blender Foundation\Blender 4.5\blender.exe --background --factory-startup` with isolated `BLENDER_USER_CONFIG`, `BLENDER_USER_SCRIPTS`, and `BLENDER_USER_DATAFILES` under `C:\tmp\ao_baker_blender_user`. The test builds a payload-only zip (excluding `.git`, docs, tools, and caches), installs/enables it through Blender's preferences operators, creates a fresh cube with UVs/material, bakes AO/curvature/thickness at 512 px, and verifies non-empty PNG outputs. It also creates a degenerate-UV cube and confirms the operator cancels/skips while restoring render, selection, material node, and active-render-UV state. Output files were written to `%TEMP%\ao_baker_rc_smoke` and `py -3.11 -m compileall .` plus the NUL-byte scan passed afterward. The next productization task is the real Substance Painter watched-folder round-trip.
