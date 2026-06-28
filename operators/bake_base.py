@@ -131,6 +131,7 @@ class AOBAKER_OT_bake_base(Operator):
         """
         scene = context.scene
         settings = scene.ao_baker
+        self._settings = settings
         prefs = get_preferences(context)
 
         # --- Resolve output folder (per-scene override > addon default) ---

@@ -25,6 +25,7 @@ class AOBAKER_PT_main(Panel):
         col.prop(settings, "samples")
         col.prop(settings, "ao_distance")
         col.prop(settings, "margin")
+        col.prop(settings, "curvature_contrast")
 
         layout.separator()
         col = layout.column(align=True)

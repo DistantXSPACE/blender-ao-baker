@@ -174,6 +174,26 @@ def teardown_bake_target(obj, state):
 _CURVATURE_RAMP_LOW = 0.4
 _CURVATURE_RAMP_HIGH = 0.6
 
+# Default contrast (0..1) whose ramp band matches _CURVATURE_RAMP_LOW/HIGH:
+# spread = 0.5 * (1 - contrast) = 0.1  ->  stops at 0.4 / 0.6.
+_CURVATURE_DEFAULT_CONTRAST = 0.8
+
+
+def _contrast_to_ramp(contrast):
+    """Map a 0..1 contrast value to symmetric ColorRamp stop positions.
+
+    Higher contrast narrows the band around 0.5 (more punch); lower contrast
+    widens it toward a full 0..1 gradient (softer). A small floor keeps the two
+    stops from collapsing onto the same position.
+    """
+    if contrast is None:
+        contrast = _CURVATURE_DEFAULT_CONTRAST
+    contrast = max(0.0, min(1.0, float(contrast)))
+    spread = max(0.001, 0.5 * (1.0 - contrast))
+    low = max(0.0, 0.5 - spread)
+    high = min(1.0, 0.5 + spread)
+    return low, high
+
 
 def _find_or_create_output(node_tree):
     """Return the material's active Output node, creating one if absent.
@@ -196,7 +216,7 @@ def _surface_input(output_node):
     return output_node.inputs.get("Surface") or output_node.inputs[0]
 
 
-def setup_curvature_target(obj, image):
+def setup_curvature_target(obj, image, contrast=None):
     """Prepare obj so a type='EMIT' bake into `image` yields a curvature map.
 
     Per material: record and replace the Material Output's Surface link with an
@@ -206,6 +226,8 @@ def setup_curvature_target(obj, image):
     """
     state = _new_state()
     _ensure_material_slots(obj, state)
+
+    ramp_low, ramp_high = _contrast_to_ramp(contrast)
 
     for mat in _unique_materials(obj):
         node_tree = mat.node_tree
@@ -232,9 +254,9 @@ def setup_curvature_target(obj, image):
         geo.location = (-900, 200)
         ramp = nodes.new(type='ShaderNodeValToRGB')
         ramp.location = (-700, 200)
-        ramp.color_ramp.elements[0].position = _CURVATURE_RAMP_LOW
+        ramp.color_ramp.elements[0].position = ramp_low
         ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-        ramp.color_ramp.elements[1].position = _CURVATURE_RAMP_HIGH
+        ramp.color_ramp.elements[1].position = ramp_high
         ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
         emit = nodes.new(type='ShaderNodeEmission')
         emit.location = (-450, 200)

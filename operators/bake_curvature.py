@@ -28,7 +28,8 @@ class AOBAKER_OT_bake_curvature(AOBAKER_OT_bake_base):
         bake_engine.configure_for_emit_bake(scene, samples, settings.margin)
 
     def _setup_bake_material(self, obj, image):
-        return material_setup.setup_curvature_target(obj, image)
+        contrast = getattr(self._settings, "curvature_contrast", None)
+        return material_setup.setup_curvature_target(obj, image, contrast=contrast)
 
     def _teardown_bake_material(self, obj, state):
         material_setup.teardown_curvature_target(obj, state)

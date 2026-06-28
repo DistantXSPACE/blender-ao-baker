@@ -66,6 +66,19 @@ class AOBakerSettings(PropertyGroup):
         soft_max=64,
     )
 
+    curvature_contrast: FloatProperty(
+        name="Curvature Contrast",
+        description=(
+            "Contrast of the curvature map. Higher values push convex edges "
+            "brighter and cavities darker around mid-grey; lower values give a "
+            "softer, flatter result. The default reproduces the previous fixed look"
+        ),
+        default=0.8,
+        min=0.0,
+        max=1.0,
+        subtype='FACTOR',
+    )
+
 
 def register():
     bpy.utils.register_class(AOBakerSettings)
