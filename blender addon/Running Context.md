@@ -44,9 +44,9 @@ Was the gate between "v1 scope complete" and "v1 shippable." A 4k bake locked Bl
 
 *Curvature: ✓ DONE and in-Blender verified (Session 4, 2026-06-27).* Implemented as a new `EMIT`-based bake. The batch/progress/ESC orchestration was extracted from the AO operator into a shared base class (`AOBAKER_OT_bake_base`); AO and curvature now both subclass it and supply only their map-specific hooks (scene config, material wiring, bake pass type, label/suffix). Curvature drives each material's Material Output surface with an Emission node fed by a Geometry-node Pointiness output through a contrast ColorRamp, bakes `type='EMIT'`, and fully restores the original surface link on teardown. New "Bake Curvature" button sits under "Bake AO" in the N-panel. Curvature has its own UI settings section, including `curvature_contrast`, separate from AO-specific settings. Verified with the stubbed-bpy harness (AO regression after refactor, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, EMIT-vs-AO scene config) and real in-Blender output testing.
 
-*Thickness: implemented in code; in-Blender verification still owed.* Added as another shared-base `EMIT` bake (`AOBAKER_OT_bake_thickness`). The material hook emits an inward Ambient Occlusion signal using the inverted surface normal, with a user-facing `thickness_distance` setting that auto-scales when left at 0. The "Bake Thickness" button now sits under AO and Curvature. Needs real Blender output testing before calling Path B fully closed.
+*Thickness: ✓ DONE and in-Blender verified (Session 5, 2026-06-28).* Added as another shared-base `EMIT` bake (`AOBAKER_OT_bake_thickness`). The material hook emits an inward Ambient Occlusion signal using the inverted surface normal, with a user-facing `thickness_distance` setting that auto-scales when left at 0. The "Bake Thickness" button now sits under AO and Curvature. Marcus tested it in Blender and confirmed the output looks like it is working correctly. Path B is now closed at the code/feature level.
 
-**Reasoning for A first:** shippability before scope. A polished one-map baker sells better than a janky three-map baker, and modal patterns learned here get reused for B. Claude and the prior checkpoints both recommended A first. **A is done and verified; B's curvature map and curvature UI/settings are now implemented and verified** so thickness is the next small increment.
+**Reasoning for A first:** shippability before scope. A polished one-map baker sells better than a janky three-map baker, and modal patterns learned here get reused for B. Claude and the prior checkpoints both recommended A first. **A is done and verified; B's curvature and thickness maps are now implemented and in-Blender verified.**
 
 ### Deferred punch list
 
@@ -83,12 +83,13 @@ ao_baker/
 │   ├── uv_handling.py         # ensure_bake_uv / set_active_uv_for_bake / restore_active_uv
 │   │                          # + validate_bake_uv, UVValidationError, UVValidationResult, _polygon_uv_area
 │   ├── material_setup.py      # setup_bake_target/teardown_bake_target (AO) +
-│   │                          # setup_curvature_target/teardown_curvature_target (EMIT) + shared slot/target helpers
+│   │                          # setup_curvature_target + setup_thickness_target (EMIT) + shared slot/target helpers
 │   └── bake_engine.py         # Image creation, render-state save/restore, disk save, configure_for_ao_bake + configure_for_emit_bake
 ├── operators/
 │   ├── bake_base.py           # AOBAKER_OT_bake_base — shared modal/progress/ESC batch orchestration
 │   ├── bake_ao.py             # AOBAKER_OT_bake_ao — AO subclass (type='AO')
-│   └── bake_curvature.py      # AOBAKER_OT_bake_curvature — curvature subclass (type='EMIT')
+│   ├── bake_curvature.py      # AOBAKER_OT_bake_curvature — curvature subclass (type='EMIT')
+│   └── bake_thickness.py      # AOBAKER_OT_bake_thickness — thickness subclass (type='EMIT')
 └── ui/
     └── panels.py              # AOBAKER_PT_main in the 3D View N-panel under "Bake"
 ```
@@ -191,3 +192,6 @@ Migrated the project into the Cowork ecosystem. Confirmed read/write access to t
 
 **Session 4 — Path A confirmed + Path B curvature, 2026-06-27.**
 Marcus confirmed Path A's progress UX works in Blender (live "Baking AO… i/n" status on a multi-object batch) — Path A closed. Implemented and validated Path B curvature: extracted the modal/progress/ESC orchestration into a shared base operator (`AOBAKER_OT_bake_base`), reworked AO onto it, and added `AOBAKER_OT_bake_curvature` (EMIT bake; Pointiness→ColorRamp→Emission surface rewire with verbatim teardown). Added `configure_for_emit_bake`, curvature material setup/teardown + shared slot helpers, a "Bake Curvature" panel button, and a separate curvature settings section with `curvature_contrast`. Verified with an expanded stubbed-bpy harness (AO regression, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, scene config) and in Blender. Whole package byte-compiles clean. Next up: thickness (next subclass). Also root-caused the file-write corruption seen this session (the sandbox↔Windows bridge blocks delete/rename/truncate) and stood up git — baseline commit at `C:\dev\ao_baker\ao_baker` — as the audit/undo layer; future code writes go through the shell rather than the Write/Edit tool.
+
+**Session 5 - Path B thickness verified, 2026-06-28.**
+Implemented thickness as the third map type: `AOBAKER_OT_bake_thickness` subclasses the shared base, uses `configure_for_emit_bake`, and wires materials through an inward Ambient Occlusion signal built from inverted normals into Emission. Added `thickness_distance` with resolution-based auto-scaling, registered the operator, and added the "Bake Thickness" UI button/settings section. Package byte-compiled clean and Python files were checked for NUL-byte corruption after edits. Marcus tested the feature in Blender and confirmed it looks like it is working correctly. Path B is now closed for AO + curvature + thickness.
