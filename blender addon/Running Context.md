@@ -67,6 +67,7 @@ Was the gate between "v1 scope complete" and "v1 shippable." A 4k bake locked Bl
 - **Working folder:** `C:\dev\ao_baker\` (the inner folder containing `__init__.py` — opened directly in VS Code, not a parent)
 - **Workflow:** `Blender: Start` to launch, `Blender: Reload Addons` for hot reload
 - **Output folder:** set in addon preferences
+- **Version control:** git repo at `C:\dev\ao_baker\ao_baker` (initialized Session 4). Commits run from **Windows PowerShell**, not the sandbox — the Cowork file bridge can't drive git. Cadence: commit at working milestones (`git add -A; git commit -m "..."`); optional `save.bat` in `C:\dev\ao_baker` prompts for a message and commits on double-click.
 
 ---
 
@@ -154,7 +155,11 @@ Setup records the original `Output.Surface` incoming link as `(from_node_name, f
 
 **UV layer confusion during validation testing.** Scaled the wrong UV layer (default) while the addon was baking to `UVMap_Bake`. To actually test validation, delete `UVMap_Bake` first so the addon recreates it from the broken UVs.
 
-**Cowork file-write corruption (Session 4 environment note).** During Session 4 several file writes/edits silently truncated mid-content or appended trailing NUL bytes — sometimes landing on a valid-syntax boundary (e.g. `os.path.dirnam`, `bake_curvatu`) so `ast.parse` passed but the code was wrong. Lesson: after writing addon files in this environment, **byte-compile the whole package and grep for NUL bytes**, and for any file that fails, rewrite it via a shell heredoc (reliable) rather than re-editing. Don't trust a clean parse alone.
+**Cowork file bridge blocks deletes / renames / truncation (Session 4, root-caused).** The Linux sandbox ↔ Windows-folder bridge can create and write files but cannot delete, rename, or truncate them (confirmed: a sandbox `rm` of a scratch file returns "Operation not permitted"). Two consequences:
+1. The Write/Edit tool corrupts files when **overwriting** — it can't shrink a file, so the old tail is left as trailing NUL bytes or the write lands partway, sometimes on a valid-syntax boundary (`os.path.dirnam`, `bake_curvatu`) so a parse check passes while the code is wrong.
+2. Git cannot run from the sandbox at all — it needs lock files + renames, which are blocked (a sandbox `git init` left a half-written, unremovable `.git`).
+
+Mitigations now standard: write code via **shell `cat >` heredoc / `sed`** (these truncate correctly — reliable), never the Write/Edit tool for existing files; after a batch, **byte-compile the package and grep for NUL bytes**; run **git from Windows PowerShell**, not the sandbox.
 
 ---
 
@@ -184,4 +189,4 @@ Verified bakes on quad sphere (convex), Suzanne (concave), Suzanne batch (two co
 Migrated the project into the Cowork ecosystem. Confirmed read/write access to the live addon folders and read-only access to the imported chat-project knowledge. Recreated this running context as a writable living doc in the Cowork project. Chose Path A and implemented it: converted `AOBAKER_OT_bake_ao` to a modal operator (timer-driven, one object per tick, status-bar progress, ESC-to-cancel) while keeping a synchronous `execute()` fallback and the unchanged `_bake_one` core. Verified logic with a stubbed-bpy harness. Still owed: real in-Blender smoke test of the progress UX. Path B (curvature/thickness) deferred to a later session.
 
 **Session 4 — Path A confirmed + Path B curvature, 2026-06-27.**
-Marcus confirmed Path A's progress UX works in Blender (live "Baking AO… i/n" status on a multi-object batch) — Path A closed. Implemented Path B curvature: extracted the modal/progress/ESC orchestration into a shared base operator (`AOBAKER_OT_bake_base`), reworked AO onto it, and added `AOBAKER_OT_bake_curvature` (EMIT bake; Pointiness→ColorRamp→Emission surface rewire with verbatim teardown). Added `configure_for_emit_bake`, curvature material setup/teardown + shared slot helpers, and a "Bake Curvature" panel button. Verified with an expanded stubbed-bpy harness (AO regression, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, scene config). Whole package byte-compiles clean. Still owed: real in-Blender smoke test of curvature output, then thickness (next subclass).
+Marcus confirmed Path A's progress UX works in Blender (live "Baking AO… i/n" status on a multi-object batch) — Path A closed. Implemented Path B curvature: extracted the modal/progress/ESC orchestration into a shared base operator (`AOBAKER_OT_bake_base`), reworked AO onto it, and added `AOBAKER_OT_bake_curvature` (EMIT bake; Pointiness→ColorRamp→Emission surface rewire with verbatim teardown). Added `configure_for_emit_bake`, curvature material setup/teardown + shared slot helpers, and a "Bake Curvature" panel button. Verified with an expanded stubbed-bpy harness (AO regression, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, scene config). Whole package byte-compiles clean. Still owed: real in-Blender smoke test of curvature output, then thickness (next subclass). Also root-caused the file-write corruption seen this session (the sandbox↔Windows bridge blocks delete/rename/truncate) and stood up git — baseline commit at `C:\dev\ao_baker\ao_baker` — as the audit/undo layer; future code writes go through the shell rather than the Write/Edit tool.
