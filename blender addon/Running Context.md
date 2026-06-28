@@ -31,9 +31,26 @@ Solo dev project: a Blender addon (potentially a small suite) targeting a real w
 | Batch mode with per-object output names | ✓ verified |
 | Direct export to watched folder (for SP round-tripping) | ✓ verified (live SP round-trip not yet tested) |
 
-Internal v1 is done. The gap to "shippable v1" is modal/progress UX, not core functionality.
+Internal v1 is done, and the original shippability gap (modal/progress UX) is now closed. AO, curvature, and thickness are implemented and have all been smoke-tested in Blender. The next work is productization/polish rather than core bake functionality.
 
-### Next: the fork in the road
+### Current snapshot and future plan
+
+**Where we are now (2026-06-28):**
+- Core addon feature set is working: AO, curvature, and thickness maps all share the modal batch/progress/ESC base.
+- Real Blender smoke tests have passed for the three map types.
+- The worktree was checked after Session 5: `git status --short` was clean, `py -3.11 -m compileall .` passed, and the Python files had no NUL-byte corruption.
+- The local shell cannot meaningfully validate Blender runtime APIs via `import bpy`; it only sees the stub/namespace module. Treat real in-Blender tests as the source of truth for API behavior.
+- Packaging metadata is no longer placeholder: `__init__.py` uses `author = "Marcus"` and `blender_manifest.toml` uses `maintainer = "Marcus <weathersmar@gmail.com>"`.
+
+**Next practical work:**
+1. Do a focused "release candidate" Blender pass: install/reload cleanly, bake AO/curvature/thickness on a fresh file, confirm selection/render/material state is restored after success, failure, and ESC cancel.
+2. Run a real Substance Painter watched-folder round-trip test. The output folder path works, but live SP refresh has not been verified.
+3. Decide whether UV overlap detection belongs in v1.0 or v1.1. It is valuable, but it likely needs its own careful operator/mode-management pass.
+4. Add an optional Cycles GPU/device toggle if the release target is buyer-facing rather than personal/internal.
+5. Build the distribution zip from the working folder, not the stale `ao_baker.zip` from Session 1.
+6. Re-test against Blender 5.1 / 5.2 LTS when those targets are available and relevant.
+
+### Completed implementation paths
 
 **Path A — Modal operator with progress bar. ✓ DONE and in-Blender verified (Session 4, 2026-06-27).**
 Was the gate between "v1 scope complete" and "v1 shippable." A 4k bake locked Blender's UI silently for tens of seconds; a user paying $20–30 would assume it hung and force-quit.
@@ -195,3 +212,9 @@ Marcus confirmed Path A's progress UX works in Blender (live "Baking AO… i/n" 
 
 **Session 5 - Path B thickness verified, 2026-06-28.**
 Implemented thickness as the third map type: `AOBAKER_OT_bake_thickness` subclasses the shared base, uses `configure_for_emit_bake`, and wires materials through an inward Ambient Occlusion signal built from inverted normals into Emission. Added `thickness_distance` with resolution-based auto-scaling, registered the operator, and added the "Bake Thickness" UI button/settings section. Package byte-compiled clean and Python files were checked for NUL-byte corruption after edits. Marcus tested the feature in Blender and confirmed it looks like it is working correctly. Path B is now closed for AO + curvature + thickness.
+
+**Session 6 - Future plan/context refresh, 2026-06-28.**
+Reviewed the running context against the current code after AO, curvature, and thickness were all complete. Confirmed the repo was clean, byte-compilation passed, no Python files contained NUL bytes, and the registration chain matched the documented three-operator setup. Updated Section 2 so future sessions start from the correct state: core bake functionality is done; remaining work is release/product polish (metadata, release-candidate smoke test, Substance Painter round-trip, optional UV overlap detection, optional GPU/device control, distribution zip, and future Blender-version smoke tests).
+
+**Session 7 - Metadata cleanup started, 2026-06-28.**
+Started the future-plan list by replacing public package placeholders: `bl_info["author"]` is now `Marcus`, and `blender_manifest.toml` uses `Marcus <weathersmar@gmail.com>` as the maintainer. Ran `py -3.11 -m compileall .` successfully afterward. The next item is the focused release-candidate Blender pass.

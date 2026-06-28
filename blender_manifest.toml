@@ -4,7 +4,7 @@ id = "ao_baker"
 version = "0.1.0"
 name = "AO Baker"
 tagline = "One-click AO and mask baking"
-maintainer = "Your Name <you@example.com>"
+maintainer = "Marcus <weathersmar@gmail.com>"
 type = "add-on"
 
 tags = ["Bake"]

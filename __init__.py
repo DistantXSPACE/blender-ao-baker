@@ -2,7 +2,7 @@
 
 bl_info = {
     "name": "AO Baker",
-    "author": "Your Name",
+    "author": "Marcus",
     "version": (0, 1, 0),
     "blender": (4, 5, 0),
     "location": "View3D > Sidebar > Bake",
