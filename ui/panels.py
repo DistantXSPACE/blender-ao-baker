@@ -21,10 +21,21 @@ class AOBAKER_PT_main(Panel):
 
         box = layout.box()
         box.label(text="Advanced", icon='SETTINGS')
+
+        # Shared — applies to every map type.
         col = box.column(align=True)
+        col.label(text="General")
         col.prop(settings, "samples")
-        col.prop(settings, "ao_distance")
         col.prop(settings, "margin")
+
+        # Ambient Occlusion only.
+        col = box.column(align=True)
+        col.label(text="Ambient Occlusion", icon='SHADING_RENDERED')
+        col.prop(settings, "ao_distance")
+
+        # Curvature only.
+        col = box.column(align=True)
+        col.label(text="Curvature", icon='MESH_ICOSPHERE')
         col.prop(settings, "curvature_contrast")
 
         layout.separator()
