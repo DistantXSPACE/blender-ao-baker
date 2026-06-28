@@ -1,0 +1,187 @@
+# Blender AO Baker Addon — Running Context
+
+*Living document. Migrated into the Cowork project at the start of Session 3 (2026-06-27), carried forward from the chat-project version (last updated end of Session 2).*
+
+**How to use this doc:** sections marked **(evolves)** get rewritten in place each session; sections marked **(append-only)** grow over time; **(stable)** rarely changes. This file lives in the writable Cowork project folder so any chat working here can read and update it directly.
+
+---
+
+## 1. Project overview (stable)
+
+Solo dev project: a Blender addon (potentially a small suite) targeting a real workflow pain point, with potential to sell on Blender Market, Gumroad, or Superhive. Leverages existing Blender + asset pipeline experience.
+
+**Current direction:** automated AO/mask baker. Blender's native baking is functional but tedious — manual UV2 setup, per-material node wiring, Cycles config, cleanup. The addon collapses that into a one-click workflow.
+
+**Positioning:** "Skip the Substance subscription for 80% of mask needs." Targets indie devs, asset sellers, and hobbyists who don't want a $20/mo dependency for basic wear/cavity/AO passes. Also useful for Blender → Substance Painter round-trips wanting cleaner bakes without manual setup.
+
+**Why this project:** small, well-defined scope. Universal pain point — every texture artist hits it. Marcus is the target user, so he can validate as he builds. Sits naturally alongside a future "Marketplace Prep Kit" idea as a second product.
+
+---
+
+## 2. Scope and roadmap (evolves)
+
+### v1 scope — **complete and verified end-to-end**
+
+| Item | Status |
+|---|---|
+| One-click AO bake from selection | ✓ verified |
+| Auto-handle bake UV (create or detect UV2) | ✓ verified (creates `UVMap_Bake` when needed) |
+| Temporary material setup with full teardown | ✓ verified (no node graph pollution) |
+| Resolution presets (512/1024/2048/4096) with auto-scaled ray distance | ✓ verified |
+| Batch mode with per-object output names | ✓ verified |
+| Direct export to watched folder (for SP round-tripping) | ✓ verified (live SP round-trip not yet tested) |
+
+Internal v1 is done. The gap to "shippable v1" is modal/progress UX, not core functionality.
+
+### Next: the fork in the road
+
+**Path A — Modal operator with progress bar. ✓ DONE and in-Blender verified (Session 4, 2026-06-27).**
+Was the gate between "v1 scope complete" and "v1 shippable." A 4k bake locked Blender's UI silently for tens of seconds; a user paying $20–30 would assume it hung and force-quit.
+
+*Implemented:* `AOBAKER_OT_bake_ao` now has `invoke` + `modal`. A timer (0.05s) drives one object per tick; `wm.progress_begin/update/end` plus `workspace.status_text_set` show "Baking AO… i/n" in the status bar; ESC cancels between objects (restores render state + selection, reports partial counts). `_bake_one` is unchanged — the modal just orchestrates the batch loop. `execute()` retained as a synchronous fallback for headless/scripted runs, sharing `_prepare`/`_bake_index`/`_cleanup`/`_report_summary`. `bpy.ops.object.bake()` is blocking per-call, so a single object's bake still freezes the UI — per-object feedback, not interruptible baking, as scoped. Logic verified via a stubbed-bpy harness (happy path, ESC mid-batch, execute fallback, no-mesh failure). **In-Blender smoke test passed (Session 4):** Marcus confirmed a multi-object batch shows the live status-bar count ("Baking AO… 1/4", etc.) bottom-left during the bake. Path A is closed.
+
+**Path B — v1.1 curvature and thickness maps.**
+
+*Curvature: ✓ DONE (Session 4, 2026-06-27) — pending in-Blender test.* Implemented as a new `EMIT`-based bake. The batch/progress/ESC orchestration was extracted from the AO operator into a shared base class (`AOBAKER_OT_bake_base`); AO and curvature now both subclass it and supply only their map-specific hooks (scene config, material wiring, bake pass type, label/suffix). Curvature drives each material's Material Output surface with an Emission node fed by a Geometry-node Pointiness output through a contrast ColorRamp (0.4/0.6), bakes `type='EMIT'`, and fully restores the original surface link on teardown. New "Bake Curvature" button sits under "Bake AO" in the N-panel. Verified with the stubbed-bpy harness (AO regression after refactor, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, EMIT-vs-AO scene config). **Still owed: a real in-Blender smoke test** of the curvature output on convex/concave geometry.
+
+*Thickness: next up.* A Light Path / inverted-normals setup baked the same `EMIT` way — reuses the shared base directly, just another subclass + material hook. Turns the addon from "AO baker" into "mask-baking suite", matching the original positioning.
+
+**Reasoning for A first:** shippability before scope. A polished one-map baker sells better than a janky three-map baker, and modal patterns learned here get reused for B. Claude and the prior checkpoints both recommended A first. **A is done and verified; B's curvature map is now implemented and the modal orchestration was factored into a shared base** so thickness is a small increment.
+
+### Deferred punch list
+
+1. **UV overlap detection** — needs its own pass. `bpy.ops.uv.select_overlap` requires Edit Mode and is awkward to drive from a baker.
+2. **Cycles GPU toggle** — currently inherits scene device. Not blocking but a common buyer expectation.
+3. **Substance Painter round-trip test** — output folder mechanism works; haven't pointed it at a real SP watched folder and confirmed live update.
+4. **5.1 / 5.2 LTS smoke test** — 5.2 LTS ships July 2026; revisit then.
+
+---
+
+## 3. Dev environment (stable)
+
+- **OS:** Windows
+- **Editor:** VS Code with Python extension and Blender Development extension (Jacques Lucke)
+- **Blender:** 4.5 LTS (primary target; supported until July 2027). Will smoke-test against 5.1 stable and 5.2 LTS once it ships in July 2026.
+- **Python:** 3.11 installed to match Blender 4.5's bundled Python. Also have 3.12, 3.13, 3.14 from prior work. Using the Windows `py` launcher (`py -3.11 ...`) for anything addon-related.
+- **Type stubs:** `fake-bpy-module-4.5` installed via `py -3.11 -m pip install fake-bpy-module-4.5`
+- **Working folder:** `C:\dev\ao_baker\` (the inner folder containing `__init__.py` — opened directly in VS Code, not a parent)
+- **Workflow:** `Blender: Start` to launch, `Blender: Reload Addons` for hot reload
+- **Output folder:** set in addon preferences
+
+---
+
+## 4. Project layout (evolves)
+
+```
+ao_baker/
+├── blender_manifest.toml      # Extension manifest, targets Blender 4.5+
+├── __init__.py                # Registration entry point + bl_info dict + get_preferences() helper
+├── properties.py              # Scene.ao_baker settings (resolution, output, samples, ao_distance, margin)
+├── preferences.py             # Addon-level default watched folder
+├── core/
+│   ├── uv_handling.py         # ensure_bake_uv / set_active_uv_for_bake / restore_active_uv
+│   │                          # + validate_bake_uv, UVValidationError, UVValidationResult, _polygon_uv_area
+│   ├── material_setup.py      # setup_bake_target/teardown_bake_target (AO) +
+│   │                          # setup_curvature_target/teardown_curvature_target (EMIT) + shared slot/target helpers
+│   └── bake_engine.py         # Image creation, render-state save/restore, disk save, configure_for_ao_bake + configure_for_emit_bake
+├── operators/
+│   ├── bake_base.py           # AOBAKER_OT_bake_base — shared modal/progress/ESC batch orchestration
+│   ├── bake_ao.py             # AOBAKER_OT_bake_ao — AO subclass (type='AO')
+│   └── bake_curvature.py      # AOBAKER_OT_bake_curvature — curvature subclass (type='EMIT')
+└── ui/
+    └── panels.py              # AOBAKER_PT_main in the 3D View N-panel under "Bake"
+```
+
+**Module-level notes:**
+
+- `core/` has no UI or operator dependencies — pure logic — so v1.1 curvature/thickness reuse it directly.
+- `__init__.py` must define `get_preferences` and `package` **before** the submodule imports, because `operators/bake_ao.py` does `from .. import get_preferences` at module load.
+- `blender_manifest.toml` and the `bl_info` dict in `__init__.py` coexist — both required for Jacques Lucke's extension to load while keeping manifest distribution-ready.
+
+---
+
+## 5. Design decisions (append-only log)
+
+*Newer entries at the bottom.*
+
+**Auto-scaling on `samples=0` / `ao_distance=0`.**
+- Samples: 32/64/128/256 for 512/1k/2k/4k.
+- AO distance: 0.5/1.0/2.0/4.0 (assumes ~1m-scale geometry).
+
+**AO ray distance via `world.light_settings.distance`.**
+Where Cycles reads it for AO bakes in 4.x. Confirmed working in 4.5 (was the API risk from session 1; resolved session 2).
+
+**Material swap approach: inject, don't replace.**
+Keep originals, inject tagged temp image-texture node, restore after. Full teardown tracks original active node per material, filled empty slots, and appended slots.
+
+**Output format: 16-bit grayscale PNG, Non-Color colorspace.**
+sRGB on a mask warps values silently — critical detail.
+
+**Validation philosophy: hard-fail on degenerate, soft-warn on out-of-bounds.**
+Zero-area UVs always produce wrong output (black patches at a single texel). Out-of-bounds UVs are legitimate for UDIM/tiled layouts — warn but don't block.
+
+**Skip-and-continue over abort-batch.**
+One bad mesh in a 20-object batch shouldn't lose 19 good bakes. Mirrors how a build system handles per-file compilation errors.
+
+**Typed exception (`UVValidationError`) over return-code-checking.**
+Lets `_bake_one` raise out of per-object work and the outer `try/except` discriminate cleanly.
+
+**UV overlap detection deferred from v1.**
+`bpy.ops.uv.select_overlap` requires Edit Mode and is awkward to drive from a baker. Real check, deserves its own pass later.
+
+**Shared base operator for all map types (Session 4).**
+The batch loop, timer-driven progress, ESC handling, render/selection snapshot, and `_bake_one` template all live in `AOBAKER_OT_bake_base`. Concrete operators override four hooks: `_configure_scene`, `_setup_bake_material`, `_teardown_bake_material`, and the `MAP_LABEL`/`MAP_SUFFIX`/`BAKE_TYPE` class attrs. The base is intentionally **not registered** (no `bl_idname`); only subclasses are. This makes the upcoming thickness map a ~30-line subclass.
+
+**Curvature = EMIT bake, not a dedicated pass.**
+Blender has no native curvature bake. We rewire each material's Output→Surface to an Emission node fed by `ShaderNodeNewGeometry.Pointiness` → ColorRamp → Emission, then bake `type='EMIT'` into the active image-texture node. ColorRamp stops at 0.4/0.6 stretch Pointiness (which clusters near 0.5) into usable contrast: convex→white, concave→black, flat→mid-grey.
+
+**Curvature teardown must restore the surface link verbatim.**
+Setup records the original `Output.Surface` incoming link as `(from_node_name, from_socket_name)` before replacing it. Teardown removes all added nodes (which drops their links), then reconnects the recorded source. If no output node existed and we created one, it's removed again rather than restored. The harness asserts the post-teardown node-name set and surface link match the pre-bake snapshot exactly.
+
+---
+
+## 6. Gotchas + lessons (append-only)
+
+**Jacques Lucke's "Blender Development" VS Code extension requires legacy `bl_info` format.** Manifest alone gives `ADDONS_TO_LOAD []`. Fix: keep BOTH `blender_manifest.toml` AND a `bl_info` dict in `__init__.py`.
+
+**VS Code must be opened at the addon folder itself** (containing `__init__.py`), not a parent. Nested `dev/ao_baker/ao_baker/` confuses the extension.
+
+**Workspace trust must be enabled** or the Blender Development extension stays disabled silently.
+
+**Circular import risk in `__init__.py` ordering.** `get_preferences` and `package` must be defined before submodule imports because operators import them at module load.
+
+**Including-the-full-file lesson.** When delivering a "paste this over the current file" rewrite, include every class/function the file needs, even small typed exceptions. (`UVValidationError` was mentioned in a footnote rather than pasted, broke the first bad-UV test with `AttributeError`.)
+
+**UV layer confusion during validation testing.** Scaled the wrong UV layer (default) while the addon was baking to `UVMap_Bake`. To actually test validation, delete `UVMap_Bake` first so the addon recreates it from the broken UVs.
+
+**Cowork file-write corruption (Session 4 environment note).** During Session 4 several file writes/edits silently truncated mid-content or appended trailing NUL bytes — sometimes landing on a valid-syntax boundary (e.g. `os.path.dirnam`, `bake_curvatu`) so `ast.parse` passed but the code was wrong. Lesson: after writing addon files in this environment, **byte-compile the whole package and grep for NUL bytes**, and for any file that fails, rewrite it via a shell heredoc (reliable) rather than re-editing. Don't trust a clean parse alone.
+
+---
+
+## 7. Current state of files (evolves)
+
+- `core/uv_handling.py` — includes `UVValidationError`, `UVValidationResult`, `_polygon_uv_area`, `validate_bake_uv`, plus the original `ensure_bake_uv`, `set_active_uv_for_bake`, `restore_active_uv`.
+- `operators/bake_base.py` — shared modal operator base: `invoke`/`modal`/`execute`, timer-driven one-object-per-tick batch, status-bar progress, ESC-to-cancel, render/selection snapshot+restore, and the `_bake_one` template (UV resolve → validate → set bake UV → create image → `_setup_bake_material` hook → bake `BAKE_TYPE` → save → `_teardown_bake_material` hook). Not registered.
+- `operators/bake_ao.py` — thin AO subclass: `configure_for_ao_bake` + auto AO distance, `type='AO'`, AO material hooks.
+- `operators/bake_curvature.py` — thin curvature subclass: `configure_for_emit_bake`, `type='EMIT'`, curvature material hooks.
+- `core/material_setup.py` — AO target functions, curvature target functions (Pointiness→ColorRamp→Emission rewire + restore), and shared slot/target-node/teardown helpers.
+- `core/bake_engine.py` — adds `configure_for_emit_bake` alongside `configure_for_ao_bake`.
+- `ui/panels.py` — "Bake AO" and "Bake Curvature" buttons in the N-panel "Bake" tab.
+- Validation + skip/failure tracking preserved across both map types.
+- The original `ao_baker.zip` from session 1 is stale — the working folder is the source of truth.
+
+---
+
+## 8. Session history (compressed, append-only)
+
+**Session 1 — Scaffold and first load.**
+Full project structure built. Addon loads in Blender 4.5, panel renders in N-panel → "Bake" tab. Resolved manifest + `bl_info` coexistence, VS Code folder-nesting issue, workspace trust, circular import ordering in `__init__.py`.
+
+**Session 2 — v1 verification + UV validation.**
+Verified bakes on quad sphere (convex), Suzanne (concave), Suzanne batch (two copies), and Suzanne + broken Suzanne (skip path). AO distance via `world.light_settings.distance` confirmed in 4.5. Added UV validation (`UVValidationError`, `UVValidationResult`, `_polygon_uv_area`, `validate_bake_uv`) and wired it into the operator with skip/failure separation. v1 scope complete.
+
+**Session 3 — Cowork migration + Path A (modal/progress), 2026-06-27.**
+Migrated the project into the Cowork ecosystem. Confirmed read/write access to the live addon folders and read-only access to the imported chat-project knowledge. Recreated this running context as a writable living doc in the Cowork project. Chose Path A and implemented it: converted `AOBAKER_OT_bake_ao` to a modal operator (timer-driven, one object per tick, status-bar progress, ESC-to-cancel) while keeping a synchronous `execute()` fallback and the unchanged `_bake_one` core. Verified logic with a stubbed-bpy harness. Still owed: real in-Blender smoke test of the progress UX. Path B (curvature/thickness) deferred to a later session.
+
+**Session 4 — Path A confirmed + Path B curvature, 2026-06-27.**
+Marcus confirmed Path A's progress UX works in Blender (live "Baking AO… i/n" status on a multi-object batch) — Path A closed. Implemented Path B curvature: extracted the modal/progress/ESC orchestration into a shared base operator (`AOBAKER_OT_bake_base`), reworked AO onto it, and added `AOBAKER_OT_bake_curvature` (EMIT bake; Pointiness→ColorRamp→Emission surface rewire with verbatim teardown). Added `configure_for_emit_bake`, curvature material setup/teardown + shared slot helpers, and a "Bake Curvature" panel button. Verified with an expanded stubbed-bpy harness (AO regression, curvature happy path, exact node-graph restoration, no-material object, ESC mid-batch, scene config). Whole package byte-compiles clean. Still owed: real in-Blender smoke test of curvature output, then thickness (next subclass).
